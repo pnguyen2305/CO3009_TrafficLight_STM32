@@ -43,14 +43,14 @@ void fsm_automatic_run(void) {
             update_countdown_1s();
 
             if (timer_flag[TIMER_TRAFFIC] == 1) {
-                road1_countdown = time_amber;
-                road2_countdown = time_amber;
+                road1_countdown = time_yellow;
+                road2_countdown = time_yellow;
                 traffic_set(ROAD_1, LIGHT_RED);
-                traffic_set(ROAD_2, LIGHT_AMBER);
-                setTimer(TIMER_TRAFFIC, (uint32_t)time_amber * 1000U);
+                traffic_set(ROAD_2, LIGHT_YELLOW);
+                setTimer(TIMER_TRAFFIC, (uint32_t)time_yellow * 1000U);
                 setTimer(TIMER_1S_TICK, 1000U);
                 lcd_needs_update = 1;
-                status = AUTO_RED1_AMBER2;
+                status = AUTO_RED1_YELLOW2;
             }
 
             if (isButtonPressed(BTN_MODE)) {
@@ -58,9 +58,9 @@ void fsm_automatic_run(void) {
             }
             break;
 
-        case AUTO_RED1_AMBER2:
+        case AUTO_RED1_YELLOW2:
             traffic_set(ROAD_1, LIGHT_RED);
-            traffic_set(ROAD_2, LIGHT_AMBER);
+            traffic_set(ROAD_2, LIGHT_YELLOW);
             update_countdown_1s();
 
             if (timer_flag[TIMER_TRAFFIC] == 1) {
@@ -85,14 +85,14 @@ void fsm_automatic_run(void) {
             update_countdown_1s();
 
             if (timer_flag[TIMER_TRAFFIC] == 1) {
-                road1_countdown = time_amber;
-                road2_countdown = time_amber;
-                traffic_set(ROAD_1, LIGHT_AMBER);
+                road1_countdown = time_yellow;
+                road2_countdown = time_yellow;
+                traffic_set(ROAD_1, LIGHT_YELLOW);
                 traffic_set(ROAD_2, LIGHT_RED);
-                setTimer(TIMER_TRAFFIC, (uint32_t)time_amber * 1000U);
+                setTimer(TIMER_TRAFFIC, (uint32_t)time_yellow * 1000U);
                 setTimer(TIMER_1S_TICK, 1000U);
                 lcd_needs_update = 1;
-                status = AUTO_AMBER1_RED2;
+                status = AUTO_YELLOW1_RED2;
             }
 
             if (isButtonPressed(BTN_MODE)) {
@@ -100,8 +100,8 @@ void fsm_automatic_run(void) {
             }
             break;
 
-        case AUTO_AMBER1_RED2:
-            traffic_set(ROAD_1, LIGHT_AMBER);
+        case AUTO_YELLOW1_RED2:
+            traffic_set(ROAD_1, LIGHT_YELLOW);
             traffic_set(ROAD_2, LIGHT_RED);
             update_countdown_1s();
 

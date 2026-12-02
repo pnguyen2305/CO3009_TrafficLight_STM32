@@ -73,9 +73,23 @@ static void MX_TIM2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+/* PC9: heartbeat, toggles every 500 ms while the scheduler is alive */
 static void status_led_heartbeat(void)
 {
     HAL_GPIO_TogglePin(LED_PC9_GPIO_Port, LED_PC9_Pin);
+}
+
+/* PA5: current mode, readable even without the LCD.
+ *   Automatic = OFF, Manual = ON, Tuning = blinking (250 ms). */
+static void mode_led_task(void)
+{
+    if ((status >= MAN_INIT) && (status <= MAN_YELLOW1_RED2)) {
+        HAL_GPIO_WritePin(LED_PA5_GPIO_Port, LED_PA5_Pin, GPIO_PIN_SET);
+    } else if ((status >= TUNE_INIT) && (status <= TUNE_ERROR)) {
+        HAL_GPIO_TogglePin(LED_PA5_GPIO_Port, LED_PA5_Pin);
+    } else {
+        HAL_GPIO_WritePin(LED_PA5_GPIO_Port, LED_PA5_Pin, GPIO_PIN_RESET);
+    }
 }
 /* USER CODE END 0 */
 
@@ -130,16 +144,20 @@ int main(void)
   dht20_init(&hi2c1);   /* DHT20 needs >= 100 ms after power-on */
   lcd_init(&hi2c1);     /* Auto-detects 0x3E (Grove) or 0x27/0x3F (PCF8574) */
 
-  /* Register staggered periodic tasks on the O(1) scheduler (1 tick = 10 ms) */
+  /* Register staggered periodic tasks on the O(1) scheduler (1 tick = 10 ms).
+   * Order inside one tick = order of registration: inputs first
+   * (timer_run, button_reading), then the 3 FSMs, then the outputs.
+   * The slow I2C tasks start on different ticks so they never pile up. */
   SCH_Init();
   SCH_Add_Task(timer_run,            0,   1); /* 10 ms software timer tick */
   SCH_Add_Task(button_reading,       0,   1); /* 10 ms debounced button scan */
   SCH_Add_Task(fsm_automatic_run,    1,   1); /* 10 ms automatic traffic FSM */
   SCH_Add_Task(fsm_manual_run,       1,   1); /* 10 ms manual traffic FSM */
   SCH_Add_Task(fsm_tuning_run,       1,   1); /* 10 ms duration tuning FSM */
-  SCH_Add_Task(lcd_refresh_task,     3,  20); /* 200 ms non-blocking LCD refresh */
+  SCH_Add_Task(lcd_refresh_task,     2,   2); /* 20 ms LCD, writes only changed chars */
   SCH_Add_Task(status_led_heartbeat, 5,  50); /* 500 ms heartbeat LED on PC9 */
-  SCH_Add_Task(dht20_read_task,      8, 200); /* 2000 ms DHT20 sensor read */
+  SCH_Add_Task(mode_led_task,        7,  25); /* 250 ms mode LED on PA5 */
+  SCH_Add_Task(dht20_read_task,     11, 200); /* 2000 ms DHT20 sensor read */
 
   HAL_TIM_Base_Start_IT(&htim2);
   /* USER CODE END 2 */
@@ -329,11 +347,17 @@ static void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(LED_PC9_GPIO_Port, LED_PC9_Pin, GPIO_PIN_RESET);
 
-  /*Configure GPIO pins : USER_BTN_Pin BTN_3_Pin */
-  GPIO_InitStruct.Pin = USER_BTN_Pin|BTN_3_Pin;
+  /*Configure GPIO pin : USER_BTN_Pin */
+  GPIO_InitStruct.Pin = USER_BTN_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : BTN_3_Pin */
+  GPIO_InitStruct.Pin = BTN_3_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull = BUTTON_GPIO_PULL;
+  HAL_GPIO_Init(BTN_3_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pin : LED_PA5_Pin */
   GPIO_InitStruct.Pin = LED_PA5_Pin;
@@ -359,13 +383,13 @@ static void MX_GPIO_Init(void)
   /*Configure GPIO pins : BTN_1_Pin BTN_2_Pin */
   GPIO_InitStruct.Pin = BTN_1_Pin|BTN_2_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Pull = BUTTON_GPIO_PULL;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /*Configure GPIO pin : BTN_4_Pin */
   GPIO_InitStruct.Pin = BTN_4_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Pull = BUTTON_GPIO_PULL;
   HAL_GPIO_Init(BTN_4_GPIO_Port, &GPIO_InitStruct);
 
 }
