@@ -83,6 +83,8 @@ static void dht20_fetch_result(void) {
     if (HAL_I2C_Master_Receive(dht20_hi2c, DHT20_ADDR, frame, sizeof(frame),
                                DHT20_I2C_TIMEOUT_MS) != HAL_OK) {
         dht20_ok = 0;           /* bus error: re-init on next period */
+        env_valid = 0;          /* LCD shows "--" instead of a stale value */
+        lcd_needs_update = 1;
         return;
     }
 
@@ -107,6 +109,7 @@ static void dht20_fetch_result(void) {
      *   T  [C] = raw / 2^20 * 200 - 50 */
     env_humidity    = ((float)raw_humidity * 100.0f) / 1048576.0f;
     env_temperature = ((float)raw_temperature * 200.0f) / 1048576.0f - 50.0f;
+    env_valid       = 1;
 
     lcd_needs_update = 1;
 }
@@ -132,6 +135,8 @@ void dht20_read_task(void) {
     if (HAL_I2C_Master_Transmit(dht20_hi2c, DHT20_ADDR, cmd, sizeof(cmd),
                                 DHT20_I2C_TIMEOUT_MS) != HAL_OK) {
         dht20_ok = 0;
+        env_valid = 0;
+        lcd_needs_update = 1;
         return;
     }
 
