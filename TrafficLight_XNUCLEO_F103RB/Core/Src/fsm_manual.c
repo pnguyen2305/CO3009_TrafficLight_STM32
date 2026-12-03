@@ -1,7 +1,9 @@
 #include "fsm_manual.h"
 
-/* Safe 2-second amber transition duration */
-#define MANUAL_AMBER_DURATION_S     2U
+/* Helper: return current active yellow duration (fallback to 2s if invalid) */
+static int get_manual_yellow_duration(void) {
+    return (time_yellow >= 1) ? time_yellow : 2;
+}
 
 /* Helper: switch to Tuning mode safely */
 static void transition_to_tuning(void) {
@@ -11,8 +13,8 @@ static void transition_to_tuning(void) {
     status = TUNE_INIT;
 }
 
-/* Helper: 1-second amber countdown */
-static void update_manual_amber_countdown(int *countdown_ptr) {
+/* Helper: 1-second yellow countdown */
+static void update_manual_yellow_countdown(int *countdown_ptr) {
     if (timer_flag[TIMER_1S_TICK] == 1U) {
         setTimer(TIMER_1S_TICK, 1000U);
         if (*countdown_ptr > 1) {
@@ -23,46 +25,71 @@ static void update_manual_amber_countdown(int *countdown_ptr) {
 }
 
 void fsm_manual_run(void) {
+    int yel_sec = get_manual_yellow_duration();
+
     switch (status) {
         case MAN_INIT:
-            /* Deterministic safe entry: Road 1 Red, Road 2 Green */
+            /* Safe entry: preserve the road currently holding Green, or finish
+             * a Yellow transition using the active time_yellow duration. */
             clearAllTimers();
             clearAllButtonFlags();
-
             road1_countdown = 0;
             road2_countdown = 0;
-            traffic_set(ROAD_1, LIGHT_RED);
-            traffic_set(ROAD_2, LIGHT_GREEN);
+
+            if (traffic_get(ROAD_1) == LIGHT_GREEN) {
+                traffic_set(ROAD_1, LIGHT_GREEN);
+                traffic_set(ROAD_2, LIGHT_RED);
+                status = MAN_GREEN1_RED2;
+            } else if (traffic_get(ROAD_1) == LIGHT_YELLOW) {
+                road1_countdown = yel_sec;
+                road2_countdown = yel_sec;
+                traffic_set(ROAD_1, LIGHT_YELLOW);
+                traffic_set(ROAD_2, LIGHT_RED);
+                setTimer(TIMER_TRAFFIC, (uint32_t)yel_sec * 1000U);
+                setTimer(TIMER_1S_TICK, 1000U);
+                status = MAN_YELLOW1_RED2;
+            } else if (traffic_get(ROAD_2) == LIGHT_YELLOW) {
+                road1_countdown = yel_sec;
+                road2_countdown = yel_sec;
+                traffic_set(ROAD_1, LIGHT_RED);
+                traffic_set(ROAD_2, LIGHT_YELLOW);
+                setTimer(TIMER_TRAFFIC, (uint32_t)yel_sec * 1000U);
+                setTimer(TIMER_1S_TICK, 1000U);
+                status = MAN_RED1_YELLOW2;
+            } else {
+                traffic_set(ROAD_1, LIGHT_RED);
+                traffic_set(ROAD_2, LIGHT_GREEN);
+                status = MAN_RED1_GREEN2;
+            }
 
             lcd_needs_update = 1U;
-            status = MAN_RED1_GREEN2;
             break;
 
         case MAN_RED1_GREEN2:
             traffic_set(ROAD_1, LIGHT_RED);
             traffic_set(ROAD_2, LIGHT_GREEN);
 
-            if (isButtonPressed(BTN_MODIFY)) {
-                road1_countdown = MANUAL_AMBER_DURATION_S;
-                road2_countdown = MANUAL_AMBER_DURATION_S;
+            if (isButtonPressed(BTN_SET)) {
+                road1_countdown = yel_sec;
+                road2_countdown = yel_sec;
                 traffic_set(ROAD_1, LIGHT_RED);
-                traffic_set(ROAD_2, LIGHT_AMBER);
-                setTimer(TIMER_TRAFFIC, MANUAL_AMBER_DURATION_S * 1000U);
+                traffic_set(ROAD_2, LIGHT_YELLOW);
+                setTimer(TIMER_TRAFFIC, (uint32_t)yel_sec * 1000U);
                 setTimer(TIMER_1S_TICK, 1000U);
                 lcd_needs_update = 1U;
-                status = MAN_RED1_AMBER2;
+                status = MAN_RED1_YELLOW2;
             } else if (isButtonPressed(BTN_MODE)) {
                 transition_to_tuning();
             }
             break;
 
-        case MAN_RED1_AMBER2:
+        case MAN_RED1_YELLOW2:
             traffic_set(ROAD_1, LIGHT_RED);
-            traffic_set(ROAD_2, LIGHT_AMBER);
-            update_manual_amber_countdown(&road2_countdown);
+            traffic_set(ROAD_2, LIGHT_YELLOW);
+            update_manual_yellow_countdown(&road2_countdown);
 
-            /* Ignore BTN_MODIFY during Amber buffer */
-            (void)isButtonPressed(BTN_MODIFY);
+            /* Ignore BTN_SET during Yellow transition buffer */
+            (void)isButtonPressed(BTN_SET);
 
             if (timer_flag[TIMER_TRAFFIC] == 1U) {
                 clearTimer(TIMER_TRAFFIC);
@@ -82,27 +109,27 @@ void fsm_manual_run(void) {
             traffic_set(ROAD_1, LIGHT_GREEN);
             traffic_set(ROAD_2, LIGHT_RED);
 
-            if (isButtonPressed(BTN_MODIFY)) {
-                road1_countdown = MANUAL_AMBER_DURATION_S;
-                road2_countdown = MANUAL_AMBER_DURATION_S;
-                traffic_set(ROAD_1, LIGHT_AMBER);
+            if (isButtonPressed(BTN_SET)) {
+                road1_countdown = yel_sec;
+                road2_countdown = yel_sec;
+                traffic_set(ROAD_1, LIGHT_YELLOW);
                 traffic_set(ROAD_2, LIGHT_RED);
-                setTimer(TIMER_TRAFFIC, MANUAL_AMBER_DURATION_S * 1000U);
+                setTimer(TIMER_TRAFFIC, (uint32_t)yel_sec * 1000U);
                 setTimer(TIMER_1S_TICK, 1000U);
                 lcd_needs_update = 1U;
-                status = MAN_AMBER1_RED2;
+                status = MAN_YELLOW1_RED2;
             } else if (isButtonPressed(BTN_MODE)) {
                 transition_to_tuning();
             }
             break;
 
-        case MAN_AMBER1_RED2:
-            traffic_set(ROAD_1, LIGHT_AMBER);
+        case MAN_YELLOW1_RED2:
+            traffic_set(ROAD_1, LIGHT_YELLOW);
             traffic_set(ROAD_2, LIGHT_RED);
-            update_manual_amber_countdown(&road1_countdown);
+            update_manual_yellow_countdown(&road1_countdown);
 
-            /* Ignore BTN_MODIFY during Amber buffer */
-            (void)isButtonPressed(BTN_MODIFY);
+            /* Ignore BTN_SET during Yellow transition buffer */
+            (void)isButtonPressed(BTN_SET);
 
             if (timer_flag[TIMER_TRAFFIC] == 1U) {
                 clearTimer(TIMER_TRAFFIC);
